@@ -1,0 +1,9 @@
+# Namespace isolates our 3-tier app resources from the default namespace
+# This is a best practice for organizing workloads in Kubernetes
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: taskmanager
+  labels:
+    app: taskmanager
+    tier: platform

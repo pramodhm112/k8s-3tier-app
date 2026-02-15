@@ -1,0 +1,104 @@
+# PostgreSQL Deployment - Tier 3 (Database Layer)
+# We use a Deployment here instead of StatefulSet for simplicity in the playground
+# In production, you'd typically use a StatefulSet or an operator like CloudNativePG
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: taskmanager
+  labels:
+    app: taskmanager
+    tier: database
+spec:
+  replicas: 1                          # Single replica for database (not HA for demo)
+  selector:
+    matchLabels:
+      app: taskmanager
+      tier: database
+  strategy:
+    type: Recreate                     # Recreate strategy avoids multiple pods writing to same PVC
+  template:
+    metadata:
+      labels:
+        app: taskmanager
+        tier: database
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:15-alpine     # Alpine variant is lightweight (~80MB vs ~380MB)
+          ports:
+            - containerPort: 5432
+              name: postgres
+          # Environment variables from our Secret
+          envFrom:
+            - secretRef:
+                name: postgres-secret
+          # Resource limits prevent the database from consuming all node resources
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          # Liveness probe checks if PostgreSQL is accepting connections
+          livenessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - taskuser
+                - -d
+                - taskdb
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # Readiness probe ensures traffic is only sent when DB is ready
+          readinessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - taskuser
+                - -d
+                - taskdb
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+          volumeMounts:
+            # Mount the PVC for persistent data storage
+            - name: postgres-data
+              mountPath: /var/lib/postgresql/data
+              subPath: pgdata              # subPath avoids permission issues with some storage drivers
+            # Mount the init SQL script
+            - name: postgres-init
+              mountPath: /docker-entrypoint-initdb.d
+      volumes:
+        - name: postgres-data
+          persistentVolumeClaim:
+            claimName: postgres-pvc
+        - name: postgres-init
+          configMap:
+            name: postgres-init
+---
+# ClusterIP Service for PostgreSQL - only accessible within the cluster
+# The backend tier connects to this service to reach the database
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-service
+  namespace: taskmanager
+  labels:
+    app: taskmanager
+    tier: database
+spec:
+  type: ClusterIP                       # ClusterIP = internal-only access (secure for databases)
+  selector:
+    app: taskmanager
+    tier: database
+  ports:
+    - port: 5432
+      targetPort: 5432
+      protocol: TCP
+      name: postgres

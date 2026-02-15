@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>K8s Task Manager | 3-Tier Demo</title>
+    <style>
+        /* ── CSS Reset & Variables ───────────────────── */
+        :root {
+            --bg-primary: #0f172a;
+            --bg-secondary: #1e293b;
+            --bg-card: #334155;
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --accent-blue: #3b82f6;
+            --accent-green: #22c55e;
+            --accent-yellow: #eab308;
+            --accent-red: #ef4444;
+            --accent-purple: #a855f7;
+            --border-color: #475569;
+            --shadow: 0 4px 6px -1px rgba(0,0,0,0.3);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+        }
+
+        /* ── Header ─────────────────────────────────── */
+        .header {
+            background: linear-gradient(135deg, #1e40af 0%, #7c3aed 100%);
+            padding: 1.5rem 2rem;
+            text-align: center;
+            box-shadow: var(--shadow);
+        }
+        .header h1 { font-size: 1.8rem; font-weight: 700; letter-spacing: -0.5px; }
+        .header .subtitle {
+            color: rgba(255,255,255,0.8);
+            font-size: 0.9rem;
+            margin-top: 0.3rem;
+        }
+        .header .arch-badge {
+            display: inline-flex;
+            gap: 0.5rem;
+            margin-top: 0.8rem;
+            font-size: 0.75rem;
+        }
+        .arch-badge span {
+            padding: 0.25rem 0.75rem;
+            border-radius: 999px;
+            font-weight: 600;
+        }
+        .badge-fe { background: rgba(59,130,246,0.3); border: 1px solid rgba(59,130,246,0.5); }
+        .badge-be { background: rgba(168,85,247,0.3); border: 1px solid rgba(168,85,247,0.5); }
+        .badge-db { background: rgba(34,197,94,0.3); border: 1px solid rgba(34,197,94,0.5); }
+
+        /* ── Container ──────────────────────────────── */
+        .container { max-width: 960px; margin: 0 auto; padding: 1.5rem; }
+
+        /* ── Stats Dashboard ─────────────────────────── */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+        .stat-card {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            padding: 1.2rem;
+            text-align: center;
+            border: 1px solid var(--border-color);
+            transition: transform 0.2s;
+        }
+        .stat-card:hover { transform: translateY(-2px); }
+        .stat-value { font-size: 2rem; font-weight: 800; line-height: 1; }
+        .stat-label { font-size: 0.75rem; color: var(--text-secondary); margin-top: 0.3rem; text-transform: uppercase; letter-spacing: 1px; }
+
+        /* ── Add Task Form ───────────────────────────── */
+        .add-form {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+            border: 1px solid var(--border-color);
+        }
+        .add-form h2 { font-size: 1.1rem; margin-bottom: 1rem; color: var(--accent-blue); }
+        .form-row { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+        .form-row input, .form-row select {
+            flex: 1;
+            min-width: 150px;
+            padding: 0.65rem 1rem;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-card);
+            color: var(--text-primary);
+            font-size: 0.9rem;
+        }
+        .form-row input:focus, .form-row select:focus {
+            outline: none;
+            border-color: var(--accent-blue);
+            box-shadow: 0 0 0 3px rgba(59,130,246,0.2);
+        }
+        .btn {
+            padding: 0.65rem 1.5rem;
+            border-radius: 8px;
+            border: none;
+            font-weight: 600;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: all 0.2s;
+        }
+        .btn-primary { background: var(--accent-blue); color: white; }
+        .btn-primary:hover { background: #2563eb; }
+        .btn-danger { background: var(--accent-red); color: white; padding: 0.4rem 0.8rem; font-size: 0.8rem; }
+        .btn-danger:hover { background: #dc2626; }
+        .btn-success { background: var(--accent-green); color: white; padding: 0.4rem 0.8rem; font-size: 0.8rem; }
+        .btn-success:hover { background: #16a34a; }
+
+        /* ── Task List ───────────────────────────────── */
+        .tasks-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+        .tasks-header h2 { font-size: 1.2rem; }
+        .filter-group { display: flex; gap: 0.5rem; }
+        .filter-btn {
+            padding: 0.35rem 0.85rem;
+            border-radius: 999px;
+            border: 1px solid var(--border-color);
+            background: transparent;
+            color: var(--text-secondary);
+            cursor: pointer;
+            font-size: 0.8rem;
+            transition: all 0.2s;
+        }
+        .filter-btn.active, .filter-btn:hover {
+            background: var(--accent-blue);
+            color: white;
+            border-color: var(--accent-blue);
+        }
+
+        .task-card {
+            background: var(--bg-secondary);
+            border-radius: 10px;
+            padding: 1rem 1.2rem;
+            margin-bottom: 0.75rem;
+            border-left: 4px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            transition: all 0.2s;
+        }
+        .task-card:hover { background: var(--bg-card); }
+        .task-card.priority-high { border-left-color: var(--accent-red); }
+        .task-card.priority-medium { border-left-color: var(--accent-yellow); }
+        .task-card.priority-low { border-left-color: var(--accent-green); }
+
+        .task-content { flex: 1; }
+        .task-title { font-weight: 600; font-size: 1rem; }
+        .task-desc { font-size: 0.85rem; color: var(--text-secondary); margin-top: 0.2rem; }
+        .task-meta { display: flex; gap: 0.5rem; margin-top: 0.5rem; align-items: center; flex-wrap: wrap; }
+
+        .badge {
+            padding: 0.2rem 0.6rem;
+            border-radius: 999px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .status-pending { background: rgba(234,179,8,0.2); color: var(--accent-yellow); }
+        .status-in_progress { background: rgba(59,130,246,0.2); color: var(--accent-blue); }
+        .status-completed { background: rgba(34,197,94,0.2); color: var(--accent-green); }
+
+        .task-actions { display: flex; gap: 0.4rem; }
+
+        .loading { text-align: center; padding: 2rem; color: var(--text-secondary); }
+        .empty-state { text-align: center; padding: 3rem; color: var(--text-secondary); }
+
+        /* ── Health Status Bar ────────────────────────── */
+        .health-bar {
+            display: flex;
+            justify-content: center;
+            gap: 1.5rem;
+            padding: 0.6rem;
+            background: var(--bg-secondary);
+            border-top: 1px solid var(--border-color);
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            font-size: 0.75rem;
+        }
+        .health-item { display: flex; align-items: center; gap: 0.4rem; }
+        .health-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--text-secondary);
+        }
+        .health-dot.healthy { background: var(--accent-green); box-shadow: 0 0 6px rgba(34,197,94,0.5); }
+        .health-dot.unhealthy { background: var(--accent-red); box-shadow: 0 0 6px rgba(239,68,68,0.5); }
+
+        /* Bottom padding to account for fixed health bar */
+        .container { padding-bottom: 3rem; }
+    </style>
+</head>
+<body>
+    <!-- ═══════════════ HEADER ═══════════════ -->
+    <div class="header">
+        <h1>&#9784; K8s Task Manager</h1>
+        <div class="subtitle">3-Tier Application on Kubernetes</div>
+        <div class="arch-badge">
+            <span class="badge-fe">&#9881; Nginx + HTML/JS</span>
+            <span class="badge-be">&#9889; Flask REST API</span>
+            <span class="badge-db">&#128451; PostgreSQL</span>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- ═══════════════ STATS ═══════════════ -->
+        <div class="stats-grid" id="statsGrid">
+            <div class="stat-card"><div class="stat-value" id="totalTasks">-</div><div class="stat-label">Total Tasks</div></div>
+            <div class="stat-card"><div class="stat-value" style="color:var(--accent-yellow)" id="pendingTasks">-</div><div class="stat-label">Pending</div></div>
+            <div class="stat-card"><div class="stat-value" style="color:var(--accent-blue)" id="inProgressTasks">-</div><div class="stat-label">In Progress</div></div>
+            <div class="stat-card"><div class="stat-value" style="color:var(--accent-green)" id="completedTasks">-</div><div class="stat-label">Completed</div></div>
+        </div>
+
+        <!-- ═══════════════ ADD TASK FORM ═══════════════ -->
+        <div class="add-form">
+            <h2>+ New Task</h2>
+            <div class="form-row">
+                <input type="text" id="taskTitle" placeholder="Task title..." required>
+                <input type="text" id="taskDesc" placeholder="Description (optional)">
+                <select id="taskPriority">
+                    <option value="medium">Medium Priority</option>
+                    <option value="high">High Priority</option>
+                    <option value="low">Low Priority</option>
+                </select>
+                <button class="btn btn-primary" onclick="createTask()">Add Task</button>
+            </div>
+        </div>
+
+        <!-- ═══════════════ FILTER & TASK LIST ═══════════════ -->
+        <div class="tasks-header">
+            <h2>Tasks</h2>
+            <div class="filter-group">
+                <button class="filter-btn active" onclick="filterTasks('all', this)">All</button>
+                <button class="filter-btn" onclick="filterTasks('pending', this)">Pending</button>
+                <button class="filter-btn" onclick="filterTasks('in_progress', this)">In Progress</button>
+                <button class="filter-btn" onclick="filterTasks('completed', this)">Completed</button>
+            </div>
+        </div>
+        <div id="taskList"><div class="loading">Loading tasks...</div></div>
+    </div>
+
+    <!-- ═══════════════ HEALTH STATUS BAR ═══════════════ -->
+    <div class="health-bar">
+        <div class="health-item"><div class="health-dot" id="feHealth"></div> Frontend (Nginx)</div>
+        <div class="health-item"><div class="health-dot" id="beHealth"></div> Backend (Flask)</div>
+        <div class="health-item"><div class="health-dot" id="dbHealth"></div> Database (PostgreSQL)</div>
+    </div>
+
+    <script>
+        // ═══════════════════════════════════════════════════════
+        // Task Manager Frontend - JavaScript
+        // All API calls go through Nginx reverse proxy (/api/*)
+        // ═══════════════════════════════════════════════════════
+
+        let allTasks = [];
+        let currentFilter = 'all';
+
+        // ── API Helper ──────────────────────────────────────
+        async function api(endpoint, options = {}) {
+            try {
+                const res = await fetch(`/api${endpoint}`, {
+                    headers: { 'Content-Type': 'application/json' },
+                    ...options
+                });
+                return await res.json();
+            } catch (err) {
+                console.error(`API Error: ${endpoint}`, err);
+                return null;
+            }
+        }
+
+        // ── Load Stats ──────────────────────────────────────
+        async function loadStats() {
+            const stats = await api('/stats');
+            if (stats) {
+                document.getElementById('totalTasks').textContent = stats.total || 0;
+                document.getElementById('pendingTasks').textContent = stats.pending || 0;
+                document.getElementById('inProgressTasks').textContent = stats.in_progress || 0;
+                document.getElementById('completedTasks').textContent = stats.completed || 0;
+            }
+        }
+
+        // ── Load Tasks ──────────────────────────────────────
+        async function loadTasks() {
+            const tasks = await api('/tasks');
+            if (tasks) {
+                allTasks = tasks;
+                renderTasks();
+            }
+        }
+
+        // ── Render Tasks ────────────────────────────────────
+        function renderTasks() {
+            const container = document.getElementById('taskList');
+            const filtered = currentFilter === 'all'
+                ? allTasks
+                : allTasks.filter(t => t.status === currentFilter);
+
+            if (filtered.length === 0) {
+                container.innerHTML = '<div class="empty-state">No tasks found. Create one above!</div>';
+                return;
+            }
+
+            container.innerHTML = filtered.map(task => `
+                <div class="task-card priority-${task.priority}">
+                    <div class="task-content">
+                        <div class="task-title">${escapeHtml(task.title)}</div>
+                        ${task.description ? `<div class="task-desc">${escapeHtml(task.description)}</div>` : ''}
+                        <div class="task-meta">
+                            <span class="badge status-${task.status}">${task.status.replace('_', ' ')}</span>
+                            <span class="badge" style="background:rgba(148,163,184,0.15);color:var(--text-secondary)">${task.priority}</span>
+                            <span style="font-size:0.75rem;color:var(--text-secondary)">${formatDate(task.created_at)}</span>
+                        </div>
+                    </div>
+                    <div class="task-actions">
+                        ${task.status !== 'completed'
+                            ? `<button class="btn btn-success" onclick="cycleStatus(${task.id}, '${task.status}')">
+                                ${task.status === 'pending' ? '&#9654; Start' : '&#10004; Done'}
+                               </button>`
+                            : ''}
+                        <button class="btn btn-danger" onclick="deleteTask(${task.id})">&#10006;</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // ── Create Task ─────────────────────────────────────
+        async function createTask() {
+            const title = document.getElementById('taskTitle').value.trim();
+            if (!title) { alert('Please enter a task title'); return; }
+
+            await api('/tasks', {
+                method: 'POST',
+                body: JSON.stringify({
+                    title,
+                    description: document.getElementById('taskDesc').value.trim(),
+                    priority: document.getElementById('taskPriority').value
+                })
+            });
+
+            document.getElementById('taskTitle').value = '';
+            document.getElementById('taskDesc').value = '';
+            loadTasks();
+            loadStats();
+        }
+
+        // ── Cycle Task Status ───────────────────────────────
+        async function cycleStatus(id, currentStatus) {
+            const nextStatus = currentStatus === 'pending' ? 'in_progress' : 'completed';
+            await api(`/tasks/${id}`, {
+                method: 'PUT',
+                body: JSON.stringify({ status: nextStatus })
+            });
+            loadTasks();
+            loadStats();
+        }
+
+        // ── Delete Task ─────────────────────────────────────
+        async function deleteTask(id) {
+            if (!confirm('Delete this task?')) return;
+            await api(`/tasks/${id}`, { method: 'DELETE' });
+            loadTasks();
+            loadStats();
+        }
+
+        // ── Filter Tasks ────────────────────────────────────
+        function filterTasks(status, btn) {
+            currentFilter = status;
+            document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            renderTasks();
+        }
+
+        // ── Health Check ────────────────────────────────────
+        async function checkHealth() {
+            // Frontend is always healthy if this code runs
+            document.getElementById('feHealth').classList.add('healthy');
+
+            try {
+                const res = await fetch('/api/health');
+                const data = await res.json();
+                const beEl = document.getElementById('beHealth');
+                const dbEl = document.getElementById('dbHealth');
+
+                if (data.status === 'healthy') {
+                    beEl.classList.add('healthy');
+                    beEl.classList.remove('unhealthy');
+                    dbEl.classList.add('healthy');
+                    dbEl.classList.remove('unhealthy');
+                } else {
+                    beEl.classList.add('unhealthy');
+                    dbEl.classList.add('unhealthy');
+                }
+            } catch {
+                document.getElementById('beHealth').classList.add('unhealthy');
+                document.getElementById('dbHealth').classList.add('unhealthy');
+            }
+        }
+
+        // ── Utility Functions ────────────────────────────────
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        function formatDate(dateStr) {
+            return new Date(dateStr).toLocaleDateString('en-US', {
+                month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+            });
+        }
+
+        // Allow Enter key to submit the form
+        document.getElementById('taskTitle').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') createTask();
+        });
+
+        // ── Initialize ──────────────────────────────────────
+        loadStats();
+        loadTasks();
+        checkHealth();
+        // Refresh health status every 30 seconds
+        setInterval(checkHealth, 30000);
+    </script>
+</body>
+</html>

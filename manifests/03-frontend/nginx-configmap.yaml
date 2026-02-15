@@ -1,0 +1,57 @@
+# Nginx Configuration ConfigMap
+# Nginx serves dual roles here:
+# 1. Static file server for the frontend HTML/CSS/JS
+# 2. Reverse proxy for /api/* requests → backend-service:5000
+# This is a very common production pattern for 3-tier apps
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nginx-config
+  namespace: taskmanager
+  labels:
+    app: taskmanager
+    tier: frontend
+data:
+  default.conf: |
+    # Upstream definition for the backend API service
+    # Kubernetes DNS automatically resolves 'backend-service.taskmanager.svc.cluster.local'
+    upstream backend_api {
+        server backend-service.taskmanager.svc.cluster.local:5000;
+    }
+
+    server {
+        listen 80;
+        server_name _;
+
+        # Serve static frontend files from this directory
+        root /usr/share/nginx/html;
+        index index.html;
+
+        # Frontend routes - serve index.html for all non-API, non-file routes
+        # This supports single-page application (SPA) routing
+        location / {
+            try_files $uri $uri/ /index.html;
+        }
+
+        # Reverse proxy: Forward all /api/* requests to the Flask backend
+        # This is the bridge between Tier 1 (Frontend) and Tier 2 (Backend)
+        location /api/ {
+            proxy_pass http://backend_api;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+
+            # Timeouts for long-running API calls
+            proxy_connect_timeout 10s;
+            proxy_read_timeout 30s;
+            proxy_send_timeout 30s;
+        }
+
+        # Health check for Nginx itself (used by Kubernetes probes)
+        location /healthz {
+            access_log off;
+            return 200 'OK';
+            add_header Content-Type text/plain;
+        }
+    }

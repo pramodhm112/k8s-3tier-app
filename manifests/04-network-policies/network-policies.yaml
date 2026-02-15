@@ -1,0 +1,56 @@
+# NetworkPolicy restricts which pods can communicate with the database
+# This is a defense-in-depth security measure:
+# - Only backend pods can reach PostgreSQL on port 5432
+# - Frontend pods CANNOT directly access the database
+# This enforces the 3-tier architecture at the network level
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db-allow-backend-only
+  namespace: taskmanager
+  labels:
+    app: taskmanager
+spec:
+  # Apply this policy to the database pods
+  podSelector:
+    matchLabels:
+      app: taskmanager
+      tier: database
+  policyTypes:
+    - Ingress
+  ingress:
+    # Only allow incoming connections from backend pods on port 5432
+    - from:
+        - podSelector:
+            matchLabels:
+              app: taskmanager
+              tier: backend
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+# NetworkPolicy restricts access to the backend tier
+# Only frontend pods can reach the backend API on port 5000
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: backend-allow-frontend-only
+  namespace: taskmanager
+  labels:
+    app: taskmanager
+spec:
+  podSelector:
+    matchLabels:
+      app: taskmanager
+      tier: backend
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: taskmanager
+              tier: frontend
+      ports:
+        - protocol: TCP
+          port: 5000

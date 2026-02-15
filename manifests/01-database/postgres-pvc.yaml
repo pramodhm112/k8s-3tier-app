@@ -1,0 +1,17 @@
+# PersistentVolumeClaim requests storage from the cluster
+# This ensures database data survives pod restarts and rescheduling
+# In the KodeKloud playground, the default StorageClass handles provisioning
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-pvc
+  namespace: taskmanager
+  labels:
+    app: taskmanager
+    tier: database
+spec:
+  accessModes:
+    - ReadWriteOnce        # Only one node can mount this volume for writing
+  resources:
+    requests:
+      storage: 1Gi         # 1GB is sufficient for a demo database

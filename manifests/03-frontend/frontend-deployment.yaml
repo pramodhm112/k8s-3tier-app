@@ -1,0 +1,88 @@
+# Frontend Deployment - Tier 1 (Presentation Layer)
+# Nginx serves the HTML/CSS/JS frontend and reverse-proxies API calls to the backend
+# This is the user-facing entry point of our 3-tier architecture
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: taskmanager
+  labels:
+    app: taskmanager
+    tier: frontend
+spec:
+  replicas: 2                           # 2 replicas for high availability
+  selector:
+    matchLabels:
+      app: taskmanager
+      tier: frontend
+  template:
+    metadata:
+      labels:
+        app: taskmanager
+        tier: frontend
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:1.25-alpine      # Alpine variant for minimal footprint
+          ports:
+            - containerPort: 80
+              name: http
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          # Liveness probe checks the /healthz endpoint defined in our Nginx config
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 80
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          volumeMounts:
+            # Mount the custom Nginx config (replaces default config)
+            - name: nginx-config
+              mountPath: /etc/nginx/conf.d/default.conf
+              subPath: default.conf
+            # Mount the HTML frontend files
+            - name: frontend-html
+              mountPath: /usr/share/nginx/html/index.html
+              subPath: index.html
+      volumes:
+        - name: nginx-config
+          configMap:
+            name: nginx-config
+        - name: frontend-html
+          configMap:
+            name: frontend-html
+---
+# NodePort Service exposes the frontend outside the cluster
+# In the KodeKloud playground, you can access it via the node's IP and NodePort
+# In production, you'd typically use an Ingress controller or LoadBalancer type
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend-service
+  namespace: taskmanager
+  labels:
+    app: taskmanager
+    tier: frontend
+spec:
+  type: NodePort                         # Exposes the service on each node's IP at a static port
+  selector:
+    app: taskmanager
+    tier: frontend
+  ports:
+    - port: 80
+      targetPort: 80
+      nodePort: 30080                    # Accessible at http://<NODE_IP>:30080
+      protocol: TCP
+      name: http

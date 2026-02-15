@@ -1,0 +1,132 @@
+# Backend Deployment - Tier 2 (Application/API Layer)
+# Uses an init container to install Python dependencies before the main container starts.
+# This is a common pattern when you can't build custom Docker images (like in a playground).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: taskmanager
+  labels:
+    app: taskmanager
+    tier: backend
+spec:
+  replicas: 2                            # 2 replicas for basic availability
+  selector:
+    matchLabels:
+      app: taskmanager
+      tier: backend
+  template:
+    metadata:
+      labels:
+        app: taskmanager
+        tier: backend
+    spec:
+      # ── Init Container ────────────────────────────────
+      # Runs BEFORE the main container to install Python packages
+      # Uses a shared emptyDir volume to pass installed packages to the main container
+      initContainers:
+        - name: install-deps
+          image: python:3.11-slim
+          command: ['sh', '-c']
+          args:
+            - |
+              echo "=== Installing Python dependencies ==="
+              pip install --target=/app/deps -r /app/src/requirements.txt
+              echo "=== Dependencies installed successfully ==="
+              cp /app/src/app.py /app/code/app.py
+          volumeMounts:
+            - name: backend-code
+              mountPath: /app/src
+            - name: app-deps
+              mountPath: /app/deps
+            - name: app-code
+              mountPath: /app/code
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      # ── Main Container ─────────────────────────────────
+      containers:
+        - name: backend
+          image: python:3.11-slim
+          command: ['sh', '-c']
+          args:
+            - |
+              export PYTHONPATH=/app/deps:$PYTHONPATH
+              cd /app/code
+              python app.py
+          ports:
+            - containerPort: 5000
+              name: http
+          # Database credentials injected from our Kubernetes Secret
+          envFrom:
+            - secretRef:
+                name: postgres-secret
+          # Additional environment variables for database connection
+          env:
+            - name: DB_HOST
+              value: "postgres-service"       # Kubernetes DNS resolves this to the DB Service
+            - name: DB_PORT
+              value: "5432"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi
+          # Health checks using our /api/health endpoint
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 5000
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 5000
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+          volumeMounts:
+            - name: app-deps
+              mountPath: /app/deps
+            - name: app-code
+              mountPath: /app/code
+      volumes:
+        # ConfigMap volume containing our Flask app source code
+        - name: backend-code
+          configMap:
+            name: backend-code
+        # emptyDir volumes are shared between init and main containers
+        - name: app-deps
+          emptyDir: {}
+        - name: app-code
+          emptyDir: {}
+---
+# ClusterIP Service for the Backend API
+# The frontend Nginx reverse-proxies API calls to this service
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-service
+  namespace: taskmanager
+  labels:
+    app: taskmanager
+    tier: backend
+spec:
+  type: ClusterIP
+  selector:
+    app: taskmanager
+    tier: backend
+  ports:
+    - port: 5000
+      targetPort: 5000
+      protocol: TCP
+      name: http
